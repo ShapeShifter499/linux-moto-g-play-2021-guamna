@@ -3,9 +3,9 @@
  * Derived from sm4250-motorola-capri.dts (michaelmcallister/linux-motorola-capri
  * @232c314e89, PM6125 regulators from sm4250-oneplus-billie2.dts by Iskren Chernev).
  * guamna wiring checked against its stock DT (RZA31.Q2-146-14-22-2) on 2026-12-04:
- * same carve-outs, PMICs, eMMC, USB and keys as capri. Panel (Himax HX83102D),
- * touch (Himax SPI), audio, GPU, Bluetooth and battery are intentionally absent:
- * display is the bootloader's framebuffer only.
+ * same carve-outs, PMICs, eMMC, USB and keys as capri. The panel is the Holitech
+ * HTF065H045 (Himax HX83102D), wired as on Val Packett's Moto G9 Play (guamp).
+ * Touch (Himax SPI), audio, Bluetooth and battery are not described yet.
  */
 /dts-v1/;
 #include "sm4250.dtsi"
@@ -35,6 +35,17 @@
    clocks = <&gcc GCC_DISP_HF_AXI_CLK>;
   };
  };
+ /* The bootloader leaves the PMI632 LCDB panel bias rails on at +/-5.5 V.
+  * Mainline has no LCDB regulator driver yet, so describe them as a fixed
+  * supply, as sdm632-fairphone-fp3 did before its LCDB wiring.
+  */
+ lcdb_dummy: regulator-lcdb-dummy {
+  compatible = "regulator-fixed";
+  regulator-name = "lcdb_dummy";
+  regulator-min-microvolt = <5500000>;
+  regulator-max-microvolt = <5500000>;
+ };
+
  gpio-keys {
   compatible = "gpio-keys";
   pinctrl-names = "default";
@@ -232,6 +243,27 @@
   drive-strength = <2>;
   bias-pull-up;
  };
+
+ mdss_te_active_sleep: mdss-te-active-sleep-state {
+  pins = "gpio81";
+  function = "mdp_vsync";
+  drive-strength = <2>;
+  bias-pull-down;
+ };
+
+ mdss_dsi_active: mdss-dsi-active-state {
+  pins = "gpio82";
+  function = "gpio";
+  drive-strength = <8>;
+  bias-disable;
+ };
+
+ mdss_dsi_sleep: mdss-dsi-sleep-state {
+  pins = "gpio82";
+  function = "gpio";
+  drive-strength = <2>;
+  bias-pull-down;
+ };
 };
 
 &sdhc_1 {
@@ -345,8 +377,54 @@
 &cluster_1_sleep_0 { arm,psci-suspend-param = <0x41000023>; };
 &cluster_1_sleep_1 { arm,psci-suspend-param = <0x41000043>; };
 
-/* No panel driver yet: the display clock driver would reprogram DISP_CC_PLL0 and
- * put MDSS_GDSC into HW_CTRL at probe, which kills the bootloader's framebuffer
- * (proved 2026-12-04 with initcall_blacklist). Re-enable together with mdss + panel.
+/* Display: DSI0, four lanes, Holitech HTF065H045 (Himax HX83102D) video-mode panel.
+ * The DSI/panel wiring follows Val Packett's sm6115-motorola-common.dtsi and
+ * sm6115-motorola-guamp-holitech.dts (2026-11-09 series); the reset GPIO 82, TE
+ * GPIO 81 and panel timings match guamna's LineageOS display DT
+ * (dsi-panel-moto-hx83102d-hlt-hdplus-video.dtsi). The DSI host takes over from
+ * the bootloader framebuffer once the panel driver binds.
  */
-&dispcc { status = "disabled"; };
+&dispcc { status = "okay"; };
+
+&mdss { status = "okay"; };
+
+&mdss_dsi0 {
+ vdda-supply = <&vreg_l18a>;
+
+ pinctrl-0 = <&mdss_dsi_active &mdss_te_active_sleep>;
+ pinctrl-1 = <&mdss_dsi_sleep &mdss_te_active_sleep>;
+ pinctrl-names = "default", "sleep";
+
+ status = "okay";
+
+ panel: panel@0 {
+  compatible = "holitech,htf065h045", "himax,hx83102";
+  reg = <0>;
+
+  enable-gpios = <&tlmm 82 GPIO_ACTIVE_LOW>;
+  pp1800-supply = <&vreg_l9a>;
+  avdd-supply = <&lcdb_dummy>;
+  avee-supply = <&lcdb_dummy>;
+
+  port {
+   panel_in: endpoint {
+    remote-endpoint = <&mdss_dsi0_out>;
+   };
+  };
+ };
+};
+
+&mdss_dsi0_out {
+ data-lanes = <0 1 2 3>;
+ remote-endpoint = <&panel_in>;
+};
+
+&mdss_dsi0_phy { status = "okay"; };
+
+/* Adreno 610: no GMU, so it needs only the a630 SQE microcode (linux-firmware) and
+ * Motorola's signed zap shader, which msm-firmware-loader exposes from the phone's
+ * own firmware partitions.
+ */
+&gpu { status = "okay"; };
+
+&gpu_zap_shader { firmware-name = "a610_zap.mbn"; };
