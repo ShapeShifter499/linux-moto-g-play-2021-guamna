@@ -60,7 +60,8 @@ void * __init capri_prepare_fdt(const void *firmware, phys_addr_t *phys, int *si
 
  if (!firmware || fdt_check_header(firmware))
   panic("Capri FDT: invalid firmware DT");
- if (fdt_node_check_compatible(firmware, 0, "qcom,bengal-capri"))
+ if (fdt_node_check_compatible(firmware, 0, "qcom,bengal-capri") &&
+	    fdt_node_check_compatible(firmware, 0, "qcom,bengal-guamna"))
   panic("Capri FDT: unexpected board, refusing local DT override");
  if (fdt_address_cells(firmware, 0) != 2 || fdt_size_cells(firmware, 0) != 2)
   panic("Capri FDT: unexpected memory cell format");

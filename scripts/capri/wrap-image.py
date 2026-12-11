@@ -20,7 +20,7 @@ def main():
     offset, size, flags = struct.unpack_from("<QQQ", data, 8)
     if offset != 0 or size == 0:
         parser.error("expected an unwrapped Image with zero text offset")
-    if b"motorola,capri\0" not in data:
+    if b"motorola,capri\0" not in data and b"motorola,guamna\0" not in data:
         parser.error("Image does not contain the Moto G10 device tree")
 
     # The bootloader loads at base + 0x80000. Put the unchanged kernel at
